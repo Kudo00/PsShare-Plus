@@ -1,0 +1,94 @@
+name: PS4 package build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'ps4/**'
+      - 'src/**'
+      - 'daemon/**'
+      - 'assets/**'
+      - 'third_party/**'
+      - '.github/workflows/ps4-build.yml'
+  pull_request:
+    paths:
+      - 'ps4/**'
+      - 'src/**'
+      - 'daemon/**'
+      - 'assets/**'
+      - 'third_party/**'
+      - '.github/workflows/ps4-build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-ps4:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang-18 lld-18 llvm-18 \
+            make python3 wget ca-certificates libsdl2-dev libcurl4-openssl-dev
+
+      - name: Download and verify OpenOrbis toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/toolchain-llvm-18.tar.gz"
+          wget -q --show-progress \
+            https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz \
+            -O "$archive"
+          echo '3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  '"$archive" | sha256sum -c -
+          sudo mkdir -p /opt/openorbis
+          sudo tar -xzf "$archive" -C /opt/openorbis
+          toolchain_link="$(sudo find /opt/openorbis -name link.x -type f -print -quit)"
+          test -n "$toolchain_link"
+          toolchain_dir="$(dirname "$toolchain_link")"
+          echo "OO_PS4_TOOLCHAIN=$toolchain_dir" >> "$GITHUB_ENV"
+          echo "OPENORBIS_TOOLS=$toolchain_dir/bin/linux" >> "$GITHUB_ENV"
+          test -x "$toolchain_dir/bin/linux/create-fself"
+          test -x "$toolchain_dir/bin/linux/PkgTool.Core"
+
+      - name: Build OpenSSL 1.1 runtime for PkgTool
+        shell: bash
+        run: |
+          set -euo pipefail
+          wget -q https://www.openssl.org/source/openssl-1.1.1w.tar.gz -O "$RUNNER_TEMP/openssl-1.1.1w.tar.gz"
+          tar -xzf "$RUNNER_TEMP/openssl-1.1.1w.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/openssl-1.1.1w"
+          ./config --prefix=/opt/openssl-1.1 --openssldir=/opt/openssl-1.1/ssl shared no-tests
+          make -j2
+          sudo make install_sw
+
+      - name: Build host regression tests
+        run: |
+          bash ps4/test-body.sh
+          bash ps4/build-host.sh
+          python3 ps4/tests/service_integration.py
+
+      - name: Build installable PS4 package
+        env:
+          LD_LIBRARY_PATH: /opt/openssl-1.1/lib
+        run: |
+          make -f ps4/Makefile \
+            CC=clang-18 CXX=clang++-18 LD=ld.lld-18 \
+            OO_PS4_TOOLCHAIN="$OO_PS4_TOOLCHAIN"
+          mkdir -p dist
+          find dist -maxdepth 1 -type f -name '*.pkg' -print -quit | grep -q .
+          sha256sum dist/*.pkg > dist/SHA256SUMS
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PShare-Plus-PS4-PKG
+          path: |
+            dist/*.pkg
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
