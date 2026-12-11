@@ -43,8 +43,10 @@ self: check $(BUILD)/pshare.elf
 	$(TOOLS)/create-fself -in=$(BUILD)/pshare.elf -out=$(BUILD)/pshare.oelf \
 	 --eboot $(STAGE)/eboot.bin --paid 0x3800000000000011
 stage: self
-	@cp -a ps4/sce_sys ps4/sce_module $(STAGE)/
-	@cp -a assets $(STAGE)/
+	@mkdir -p $(STAGE)/sce_sys
+	@cp -a ps4/sce_sys/. $(STAGE)/sce_sys/
+	@if [ -d ps4/sce_module ]; then cp -a ps4/sce_module $(STAGE)/; else echo "INFO: ps4/sce_module absent; no optional modules to stage"; fi
+	@if [ -d assets ]; then cp -a assets $(STAGE)/; else echo "ERROR: required assets/ directory is missing" >&2; exit 1; fi
 	$(TOOLS)/PkgTool.Core sfo_new $(STAGE)/sce_sys/param.sfo
 	$(TOOLS)/PkgTool.Core sfo_setentry $(STAGE)/sce_sys/param.sfo APP_TYPE --type Integer --maxsize 4 --value 1
 	$(TOOLS)/PkgTool.Core sfo_setentry $(STAGE)/sce_sys/param.sfo APP_VER --type Utf8 --maxsize 8 --value '01.10'
@@ -58,6 +60,7 @@ stage: self
 	$(TOOLS)/PkgTool.Core sfo_setentry $(STAGE)/sce_sys/param.sfo VERSION --type Utf8 --maxsize 8 --value '01.10'
 pkg: stage
 	@python3 ps4/make_gp4.py $(STAGE) $(CONTENT_ID)
+	@test -s $(STAGE)/pshare.gp4
 	@mkdir -p dist
 	@cd $(STAGE) && "$(abspath $(TOOLS))/PkgTool.Core" pkg_build pshare.gp4 "$(abspath dist)"
 clean:

@@ -10,6 +10,7 @@ on:
       - 'daemon/**'
       - 'assets/**'
       - 'third_party/**'
+      - 'ps4/build-diagnose.sh'
       - '.github/workflows/ps4-build.yml'
   pull_request:
     paths:
@@ -18,6 +19,7 @@ on:
       - 'daemon/**'
       - 'assets/**'
       - 'third_party/**'
+      - 'ps4/build-diagnose.sh'
       - '.github/workflows/ps4-build.yml'
 
 permissions:
@@ -66,24 +68,32 @@ jobs:
           make -j2
           sudo make install_sw
 
-      - name: Build host regression tests
-        run: |
-          bash ps4/test-body.sh
-          bash ps4/build-host.sh
-          python3 ps4/tests/service_integration.py
-
-      - name: Build installable PS4 package
+      - name: Run complete build with diagnostics
+        id: build
+        continue-on-error: true
         env:
           LD_LIBRARY_PATH: /opt/openssl-1.1/lib
-        run: |
-          make -f ps4/Makefile \
-            CC=clang-18 CXX=clang++-18 LD=ld.lld-18 \
-            OO_PS4_TOOLCHAIN="$OO_PS4_TOOLCHAIN"
-          mkdir -p dist
-          find dist -maxdepth 1 -type f -name '*.pkg' -print -quit | grep -q .
-          sha256sum dist/*.pkg > dist/SHA256SUMS
+          PSHARE_LOG_DIR: build/diagnostics-ci
+          CC: clang-18
+          CXX: clang++-18
+          LD: ld.lld-18
+        run: bash ps4/build-diagnose.sh
+
+      - name: Upload build diagnostics (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PShare-Plus-build-diagnostics
+          path: build/diagnostics-ci/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Mark build failed when diagnostics step failed
+        if: steps.build.outcome == 'failure'
+        run: exit 1
 
       - name: Upload package artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: PShare-Plus-PS4-PKG

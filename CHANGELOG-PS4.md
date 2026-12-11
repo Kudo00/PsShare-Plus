@@ -86,3 +86,11 @@
   setting is honoured, and certificate rejections are reported with their
   flags. TLS verification remains on.
 
+
+## 2026-12-12 — build diagnostics and package staging
+
+- Made `ps4/sce_module` optional during package staging; the supplied source does not contain this directory.
+- Added a clean, single-command `ps4/build-diagnose.sh` build that runs regression tests, host build, service integration, PS4 package build, and package checksum verification.
+- Added persistent full logs and a failure report identifying the failed phase, exit code, missing tools/inputs, compiler/linker diagnostics, and generated outputs.
+- Updated GitHub Actions to use the same script and upload diagnostics even when the build fails.
+- Added `docs/BUILD_DIAGNOSTICS.md` with usage and interpretation instructions.

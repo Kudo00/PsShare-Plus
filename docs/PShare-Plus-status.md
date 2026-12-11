@@ -8,7 +8,9 @@ PShare Plus is a separate PS4 package identity based on the supplied PShare-PS4 
 - Existing Discord webhook and other destination upload code is retained.
 - The current PS4 build runs its watcher/uploader in a thread owned by the UI process. The UI destructor requests that thread to stop. Therefore this baseline does **not** upload after the app is closed.
 - The existing source does not contain a live gameplay video capture pipeline. Uploading saved clips is not live streaming.
-- `.github/workflows/ps4-build.yml` builds the PS4 package and runs host-side regression checks.
+- `.github/workflows/ps4-build.yml` runs the same one-command diagnostic build as `ps4/build-diagnose.sh`; its diagnostic artifact is uploaded even when a build fails.
+- Package staging no longer requires the absent optional `ps4/sce_module` directory.
+- The supplied local environment can run the body/stat tests and GP4 generation test, but cannot complete the host/PS4 build without SDL2 development files and the OpenOrbis toolchain.
 
 ## Work still required for the requested features
 
@@ -30,4 +32,4 @@ Target reported by the user: PS4 firmware 13.52, GoldHEN v2.4b18.12. The build w
 
 ## Build
 
-Run the **PS4 package build** GitHub Actions workflow. It verifies the OpenOrbis 0.5.4 toolchain archive checksum, runs host tests, and uploads the generated `.pkg` as an Actions artifact.
+Run the **PS4 package build** GitHub Actions workflow. It verifies the OpenOrbis 0.5.4 toolchain archive checksum, runs `ps4/build-diagnose.sh`, and always uploads a diagnostics artifact. The `.pkg` artifact is uploaded only after a successful package build. See `docs/BUILD_DIAGNOSTICS.md`.
