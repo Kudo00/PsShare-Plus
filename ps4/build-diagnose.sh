@@ -28,7 +28,7 @@ on_exit() {
     echo "Elapsed seconds: $(( $(date +%s) - START ))"
     echo
     echo "Tool availability:"
-    for tool in make python3 sha256sum clang clang++ ld.lld; do
+    for tool in make python3 sha256sum clang clang++ "${LD:-ld.lld}"; do
       printf '%-12s %s\n' "$tool" "$(command -v "$tool" 2>/dev/null || echo MISSING)"
     done
     echo
@@ -72,8 +72,9 @@ run_phase "HTTP body regression tests" bash ps4/test-body.sh
 run_phase "Host build" bash ps4/build-host.sh
 run_phase "Service integration tests" python3 ps4/tests/service_integration.py
 
-PHASE=PS4 package build
+PHASE="PS4 package build"
 : "${OO_PS4_TOOLCHAIN:?OO_PS4_TOOLCHAIN must point to the extracted OpenOrbis PS4 toolchain}"
+command -v "${LD:-ld.lld}" >/dev/null || { echo "Required linker not found: ${LD:-ld.lld}" >&2; false; }
 test -f "$OO_PS4_TOOLCHAIN/link.x"
 test -x "$OO_PS4_TOOLCHAIN/bin/linux/create-fself"
 test -x "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core"
